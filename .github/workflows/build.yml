@@ -20,10 +20,12 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+    packages: 'platform-tools'
 
       - name: Extract project
-        run: |
+        run:
           unzip -o source.zip -d /tmp/project
           cp -a /tmp/project/TeleDrivePribadiAndroid/. .
 
