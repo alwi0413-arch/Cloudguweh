@@ -1,47 +1,109 @@
+
 name: Build APK TeleDrive Pribadi
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-apk:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      # 1. Mengambil repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Setup Java
+      # 2. Memasang Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
+      # 3. Menyiapkan Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-    packages: 'platform-tools'
+          packages: 'platform-tools'
 
-      - name: Extract project
-        run:
-          unzip -o source.zip -d /tmp/project
-          cp -a /tmp/project/TeleDrivePribadiAndroid/. .
+      # 4. Memeriksa dan mengekstrak proyek
+      - name: Extract Android project
+        shell: bash
+        run: |
+          set -e
 
-      - name: Install SDK
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          if [ ! -f source.zip ]; then
+            echo "ERROR: source.zip tidak ditemukan!"
+            exit 1
+          fi
 
-      - name: Setup Gradle
+          mkdir -p /tmp/teledrive-source
+
+          unzip -o source.zip -d /tmp/teledrive-source
+
+          if [ ! -f /tmp/teledrive-source/app/build.gradle.kts ]; then
+            echo "ERROR: Struktur proyek Android tidak ditemukan!"
+            echo "Isi ZIP:"
+            find /tmp/teledrive-source -maxdepth 3 -type f
+            exit 1
+          fi
+
+          cp -a /tmp/teledrive-source/app "$GITHUB_WORKSPACE/"
+          cp /tmp/teledrive-source/build.gradle.kts "$GITHUB_WORKSPACE/"
+          cp /tmp/teledrive-source/settings.gradle.kts "$GITHUB_WORKSPACE/"
+          cp /tmp/teledrive-source/gradle.properties "$GITHUB_WORKSPACE/"
+
+          if [ -f /tmp/teledrive-source/README.md ]; then
+            cp /tmp/teledrive-source/README.md "$GITHUB_WORKSPACE/"
+          fi
+
+          echo "Proyek berhasil diekstrak."
+
+      # 5. Memasang Android SDK Platform dan Build Tools
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+
+      # 6. Menyiapkan Gradle
+      - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: '8.7'
 
-      - name: Build APK
-        run: gradle assembleDebug
+      # 7. Memeriksa konfigurasi proyek
+      - name: Check project files
+        run: |
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          echo "Semua file utama ditemukan."
 
-      - name: Upload APK
+      # 8. Membuat APK
+      - name: Build Debug APK
+        run: |
+          gradle --no-daemon assembleDebug --stacktrace
+
+      # 9. Memeriksa hasil APK
+      - name: Verify APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          ls -lh "$APK"
+
+      # 10. Mengunggah APK ke GitHub
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: TeleDrivePribadi-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
